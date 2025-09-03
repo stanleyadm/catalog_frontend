@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo de Plantas para Paisagismo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .card-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 1.5rem;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-bold text-emerald-700">Catálogo de Plantas</h1>
+            <p class="mt-2 text-lg text-gray-600">Explore a nossa coleção unificada de plantas para paisagismo.</p>
+        </header>
+
+        <div class="bg-white p-6 rounded-2xl shadow-md mb-8 sticky top-4 z-10">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="md:col-span-1">
+                    <input type="text" id="searchInput" placeholder="Buscar por nome popular ou científico..." class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                </div>
+                <div class="md:col-span-1">
+                    <select id="familyFilter" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition bg-white">
+                        <option value="">Filtrar por Família</option>
+                    </select>
+                </div>
+                <div class="md:col-span-1">
+                     <select id="usageFilter" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition bg-white">
+                        <option value="">Filtrar por Uso</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <main id="plantCatalog" class="card-container">
+            <!-- Os cards das plantas serão inseridos aqui pelo JavaScript -->
+        </main>
+        
+        <div id="loadingIndicator" class="text-center py-10">
+            <p class="text-lg text-gray-600">A carregar plantas...</p>
+        </div>
+
+        <div id="noResults" class="hidden text-center py-10 px-6 bg-white rounded-2xl shadow-md">
+            <h3 class="text-2xl font-semibold text-gray-700">Nenhuma planta encontrada</h3>
+            <p class="mt-2 text-gray-500">Tente ajustar os seus filtros ou o termo de busca.</p>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const catalog = document.getElementById('plantCatalog');
+            const searchInput = document.getElementById('searchInput');
+            const familyFilter = document.getElementById('familyFilter');
+            const usageFilter = document.getElementById('usageFilter');
+            const noResults = document.getElementById('noResults');
+            const loadingIndicator = document.getElementById('loadingIndicator');
+
+            let allPlants = [];
+            const API_URL = 'http://127.0.0.1:8000/api/plants/';
+
+            async function fetchPlants() {
+                try {
+                    const response = await fetch(API_URL);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    allPlants = await response.json();
+                    populateFilters(allPlants);
+                    renderPlants(allPlants);
+                } catch (error) {
+                    console.error("Falha ao buscar dados da API:", error);
+                    catalog.innerHTML = `<div class="col-span-full text-center py-10 px-6 bg-red-100 text-red-700 rounded-2xl shadow-md">
+                        <h3 class="text-2xl font-semibold">Erro ao Carregar os Dados</h3>
+                        <p class="mt-2">Não foi possível conectar ao servidor backend. Verifique se o servidor está a ser executado em ${API_URL} e tente recarregar a página.</p>
+                    </div>`;
+                } finally {
+                    loadingIndicator.classList.add('hidden');
+                }
+            }
+
+            function populateFilters(plants) {
+                const families = new Set();
+                const usages = new Set();
+
+                plants.forEach(plant => {
+                    if (plant.familyName) families.add(plant.familyName);
+                    if (plant.cultivationInfo && plant.cultivationInfo.usage) {
+                        plant.cultivationInfo.usage.forEach(u => usages.add(u));
+                    }
+                });
+
+                const sortedFamilies = [...families].sort();
+                sortedFamilies.forEach(family => {
+                    const option = document.createElement('option');
+                    option.value = family;
+                    option.textContent = family;
+                    familyFilter.appendChild(option);
+                });
+                
+                const sortedUsages = [...usages].sort();
+                sortedUsages.forEach(usage => {
+                    const option = document.createElement('option');
+                    option.value = usage;
+                    option.textContent = usage;
+                    usageFilter.appendChild(option);
+                });
+            }
+            
+            function renderPlants(plants) {
+                catalog.innerHTML = '';
+                if (plants.length === 0) {
+                    noResults.classList.remove('hidden');
+                } else {
+                    noResults.classList.add('hidden');
+                }
+
+                plants.forEach(plant => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-white rounded-2xl shadow-lg overflow-hidden flex flex-col hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 fade-in';
+                    
+                    const usageBadges = (plant.cultivationInfo?.usage || [])
+                        .map(u => `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded-full">${u}</span>`)
+                        .join('');
+
+                    card.innerHTML = `
+                        <img src="${plant.photoUrl || 'https://placehold.co/400x300/e2e8f0/64748b?text=Sem+Imagem'}" alt="[Imagem de ${plant.popularNames[0]}]" class="w-full h-48 object-cover">
+                        <div class="p-6 flex-grow flex flex-col">
+                            <h2 class="text-xl font-bold text-gray-800">${plant.popularNames.join(' / ')}</h2>
+                            <p class="text-sm text-gray-500 italic mt-1">${plant.scientificName}</p>
+                            <p class="text-gray-600 mt-3 flex-grow">${plant.description ? plant.description.substring(0, 100) + '...' : 'Descrição não disponível.'}</p>
+                            <div class="mt-4 pt-4 border-t border-gray-200">
+                                ${usageBadges}
+                            </div>
+                        </div>
+                    `;
+                    catalog.appendChild(card);
+                });
+            }
+
+            function filterAndRender() {
+                const searchTerm = searchInput.value.toLowerCase();
+                const selectedFamily = familyFilter.value;
+                const selectedUsage = usageFilter.value;
+
+                const filteredPlants = allPlants.filter(plant => {
+                    const nameMatch = plant.popularNames.some(name => name.toLowerCase().includes(searchTerm)) || plant.scientificName.toLowerCase().includes(searchTerm);
+                    const familyMatch = !selectedFamily || plant.familyName === selectedFamily;
+                    const usageMatch = !selectedUsage || (plant.cultivationInfo?.usage || []).includes(selectedUsage);
+                    
+                    return nameMatch && familyMatch && usageMatch;
+                });
+
+                renderPlants(filteredPlants);
+            }
+
+            searchInput.addEventListener('input', filterAndRender);
+            familyFilter.addEventListener('change', filterAndRender);
+            usageFilter.addEventListener('change', filterAndRender);
+            
+            fetchPlants();
+        });
+    </script>
+</body>
+</html>
+
